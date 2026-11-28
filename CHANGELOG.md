@@ -9,6 +9,37 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-11-29
+
+Prepared in Git. Package publication is deferred.
+
+### Added
+
+- `RawLoadOptions` and file/buffer constructors for half-size RAW decoding and
+  automatic brightness. Valid RAW fixture validation remains future work.
+- `premultiply_uchar` and `unpremultiply_uchar` expose native 8-bit alpha paths.
+  They require UCHAR input, use final-band alpha with maximum 255, and can have
+  different rounding from floating-point output. `format` reports sample format.
+- `cicp2scrgb_with_encoding` applies explicit full-range RGB colour encoding.
+- A materialized ABBA alpha benchmark and pixel/metadata regressions.
+
+### Fixed
+
+- Validate complete, supported CICP metadata before calling RC4's converter.
+  Missing/invalid metadata could reach uninitialized native local values.
+- Apply CICP overrides through a fresh lazy header. RC4's lookup table otherwise
+  uses original metadata even when operation parameters specify an override.
+- Document the 203-nit HDR reference-white convention in the 8.19 path.
+
+### Changed
+
+- Use `vips_UHDR2scRGB` under `v8_19`, retaining the `uhdr2scrgb` Rust method and
+  the older native symbol when only `v8_18` is enabled.
+- Pin the coordinated `vips-sys` 0.5.0 Git revision and native CI to RC4.
+  Keep the existing lockfile dependency refresh, including trybuild 1.0.125.
+- QOI thumbnails still fail in RC4 with `bad QOI magic`. Direct QOI IO passes.
+  See the November 29 review for the reproduced limitation and improvement plan.
+
 ## [0.3.0] - 2026-11-07
 
 Prepared in Git for coordinated testing. Package publication is deferred.

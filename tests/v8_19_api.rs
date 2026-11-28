@@ -100,3 +100,84 @@ fn specific_crop_and_thumbnail_evaluate_pixels() -> Result<()> {
     assert_eq!(thumbnail.write_to_memory()?.len(), 32 * 32 * 3);
     Ok(())
 }
+
+#[test]
+fn uchar_alpha_preserves_format_and_bounds_rounding() -> Result<()> {
+    init(None)?;
+    let pixels = [255, 128, 64, 255, 200, 100, 50, 128, 40, 60, 80, 0];
+    let image =
+        VipsImage::from_memory_reference(&pixels, 3, 1, 4, VipsBandFormat::VIPS_FORMAT_UCHAR)?;
+    let premultiplied = image.premultiply_uchar()?;
+    assert_eq!(premultiplied.format(), VipsBandFormat::VIPS_FORMAT_UCHAR);
+    assert_eq!(
+        premultiplied.write_to_memory()?,
+        [255, 128, 64, 255, 100, 50, 25, 128, 0, 0, 0, 0]
+    );
+    let restored = premultiplied.unpremultiply_uchar()?.write_to_memory()?;
+    assert_eq!(&restored[..4], &pixels[..4]);
+    for (actual, expected) in restored[4..8].iter().zip(&pixels[4..8]) {
+        assert!(actual.abs_diff(*expected) <= 1);
+    }
+    assert_eq!(&restored[8..], &[0, 0, 0, 0]);
+    let float = image.cast(VipsBandFormat::VIPS_FORMAT_FLOAT)?;
+    assert!(float.premultiply_uchar().is_err());
+    assert!(float.unpremultiply_uchar().is_err());
+    assert_eq!(pixels[4], 200);
+    Ok(())
+}
+
+#[test]
+fn cicp_overrides_existing_transfer_metadata() -> Result<()> {
+    init(None)?;
+    let image = VipsImage::from_memory(
+        vec![128, 64, 32],
+        1,
+        1,
+        3,
+        VipsBandFormat::VIPS_FORMAT_UCHAR,
+    )?;
+    assert!(image.cicp2scrgb().is_err());
+    let expected = image.colourspace(VipsInterpretation::VIPS_INTERPRETATION_scRGB)?;
+    // SAFETY: set metadata on this thread's private image before deriving pipelines.
+    unsafe {
+        vips_sys::vips_image_set_int(image.as_ptr(), c"cicp-colour-primaries".as_ptr(), 1);
+        vips_sys::vips_image_set_int(image.as_ptr(), c"cicp-transfer-characteristics".as_ptr(), 8);
+        vips_sys::vips_image_set_int(image.as_ptr(), c"cicp-matrix-coefficients".as_ptr(), 0);
+        vips_sys::vips_image_set_int(image.as_ptr(), c"cicp-full-range-flag".as_ptr(), 1);
+    }
+    let converted = image.cicp2scrgb_with_encoding(
+        VipsCICPColourPrimaries::VIPS_CICP_COLOUR_PRIMARIES_BT709,
+        VipsCICPTransferCharacteristics::VIPS_CICP_TRANSFER_SRGB,
+        VipsCICPMatrixCoefficients::VIPS_CICP_MATRIX_RGB,
+    )?;
+    assert!(converted.subtract(&expected)?.abs()?.max_value()? < 0.001);
+    assert!(
+        image
+            .cicp2scrgb()?
+            .subtract(&converted)?
+            .abs()?
+            .max_value()?
+            > 0.1
+    );
+    let options = RawLoadOptions {
+        half_size: true,
+        auto_brightness: true,
+    };
+    assert!(VipsImage::dcrawload_buffer_with_options(b"invalid raw", options).is_err());
+    assert!(VipsImage::dcrawload_file_with_options("missing-camera-file.raw", options).is_err());
+    // SAFETY: the previously evaluated pipelines have completed; this image is private.
+    unsafe {
+        vips_sys::vips_image_set_int(image.as_ptr(), c"cicp-colour-primaries".as_ptr(), 256);
+    }
+    assert!(image.cicp2scrgb().is_err());
+    assert!(
+        image
+            .cicp2scrgb_with_encoding(
+                VipsCICPColourPrimaries::VIPS_CICP_COLOUR_PRIMARIES_LAST,
+                VipsCICPTransferCharacteristics::VIPS_CICP_TRANSFER_SRGB,
+                VipsCICPMatrixCoefficients::VIPS_CICP_MATRIX_RGB,
+            )
+            .is_err()
+    );
+    Ok(())
+}

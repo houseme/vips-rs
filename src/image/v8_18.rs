@@ -134,10 +134,17 @@ macro_rules! colour_op {
     };
 }
 
+#[cfg(not(feature = "v8_19"))]
 colour_op!(
     uhdr2scrgb,
     vips_uhdr2scRGB,
     "Apply an UltraHDR gainmap and convert to linear scRGB."
+);
+#[cfg(feature = "v8_19")]
+colour_op!(
+    uhdr2scrgb,
+    vips_UHDR2scRGB,
+    "Apply an UltraHDR gainmap using the libvips 8.19 UHDR2scRGB operation."
 );
 colour_op!(
     oklab2xyz,

@@ -15,6 +15,8 @@ mod v8_18;
 
 #[cfg(feature = "v8_19")]
 mod v8_19;
+#[cfg(feature = "v8_19")]
+pub use v8_19::RawLoadOptions;
 
 /// Number of colour bands used by an interpretation (libvips 8.18+).
 #[cfg(feature = "v8_18")]
@@ -977,6 +979,12 @@ impl<'a> VipsImage<'a> {
     pub fn bands(&self) -> u32 {
         // SAFETY: `c` is a live image owned by `self`.
         unsafe { (*self.c.as_ptr()).Bands as u32 }
+    }
+
+    /// Pixel sample format of this image.
+    pub fn format(&self) -> VipsBandFormat {
+        // SAFETY: accessor borrows a live image and returns its native band format.
+        unsafe { vips_sys::vips_image_get_format(self.as_ptr()) }
     }
 
     //

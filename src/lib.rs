@@ -36,6 +36,8 @@ mod instance;
 pub use instance::VipsInstance;
 
 mod image;
+#[cfg(feature = "v8_19")]
+pub use image::RawLoadOptions;
 #[cfg(feature = "v8_18")]
 pub use image::interpretation_bands;
 pub use image::{

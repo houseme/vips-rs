@@ -1,7 +1,155 @@
-//! Opt-in wrappers for libvips 8.19, initially validated with 8.19.0-rc1.
+//! Opt-in wrappers for libvips 8.19, validated with 8.19.0-rc4.
 use super::*;
 
+/// Camera RAW decoder controls available in libvips 8.19.0-rc4.
+/// Defaults match libvips, with both options disabled.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct RawLoadOptions {
+    /// Decode at half size to reduce decoder work and output memory.
+    pub half_size: bool,
+    /// Apply histogram-based automatic brightness adjustment.
+    pub auto_brightness: bool,
+}
+
 impl<'a> VipsImage<'a> {
+    /// Load camera RAW with explicit decoder controls. Requires native libraw.
+    pub fn dcrawload_file_with_options(
+        path: impl AsRef<Path>,
+        options: RawLoadOptions,
+    ) -> Result<VipsImage<'static>> {
+        let path = path_to_cstring(path.as_ref())?;
+        let mut out = null_mut();
+        // SAFETY: valid path/output; boolean varargs are promoted to C int.
+        let rc = unsafe {
+            vips_sys::vips_dcrawload(
+                path.as_ptr(),
+                &mut out,
+                c"half_size".as_ptr(),
+                options.half_size as c_int,
+                c"auto_brightness".as_ptr(),
+                options.auto_brightness as c_int,
+                null() as *const c_char,
+            )
+        };
+        result_with_ret(out, rc)
+    }
+
+    /// Decode borrowed camera RAW bytes with explicit decoder controls.
+    pub fn dcrawload_buffer_with_options(
+        buf: &'a [u8],
+        options: RawLoadOptions,
+    ) -> Result<VipsImage<'a>> {
+        let mut out = null_mut();
+        // SAFETY: native code reads buf and the output retains its lifetime.
+        let rc = unsafe {
+            vips_sys::vips_dcrawload_buffer(
+                buf.as_ptr().cast_mut().cast(),
+                buf.len(),
+                &mut out,
+                c"half_size".as_ptr(),
+                options.half_size as c_int,
+                c"auto_brightness".as_ptr(),
+                options.auto_brightness as c_int,
+                null() as *const c_char,
+            )
+        };
+        result_with_ret(out, rc)
+    }
+
+    /// Premultiply alpha using native 8-bit output and the RGBA fast path.
+    /// Requires unsigned 8-bit pixels. Alpha is the final band, with maximum 255.
+    /// Integer rounding can differ from floating-point premultiplication.
+    pub fn premultiply_uchar(&self) -> Result<VipsImage<'a>> {
+        if self.format() != VipsBandFormat::VIPS_FORMAT_UCHAR {
+            return Err(Error::Other(
+                "8-bit premultiply requires UCHAR pixels".into(),
+            ));
+        }
+        let mut out = null_mut();
+        // SAFETY: live UCHAR image and correctly typed NULL-terminated varargs.
+        let rc = unsafe {
+            vips_sys::vips_premultiply(
+                self.as_ptr(),
+                &mut out,
+                c"uchar".as_ptr(),
+                1 as c_int,
+                c"max_alpha".as_ptr(),
+                255.0_f64,
+                null() as *const c_char,
+            )
+        };
+        result_with_ret(out, rc)
+    }
+
+    /// Undo alpha premultiplication with unsigned 8-bit output.
+    /// Alpha is the final band, with maximum 255. Integer output is lossy.
+    pub fn unpremultiply_uchar(&self) -> Result<VipsImage<'a>> {
+        if self.format() != VipsBandFormat::VIPS_FORMAT_UCHAR {
+            return Err(Error::Other(
+                "8-bit unpremultiply requires UCHAR pixels".into(),
+            ));
+        }
+        let mut out = null_mut();
+        // SAFETY: live UCHAR image, final-band alpha, terminated typed varargs.
+        let rc = unsafe {
+            vips_sys::vips_unpremultiply(
+                self.as_ptr(),
+                &mut out,
+                c"uchar".as_ptr(),
+                1 as c_int,
+                c"max_alpha".as_ptr(),
+                255.0_f64,
+                null() as *const c_char,
+            )
+        };
+        result_with_ret(out, rc)
+    }
+
+    /// Convert pixels to scRGB with explicit CICP encoding overrides.
+    /// Uses full-range RGB encoding. The matrix must be the RGB identity matrix.
+    /// A fresh lazy header applies metadata overrides without copying pixels.
+    /// PQ and HLG use BT.2408 reference white, with 1.0 corresponding to 203 nits.
+    pub fn cicp2scrgb_with_encoding(
+        &self,
+        primaries: vips_sys::VipsCICPColourPrimaries,
+        transfer: vips_sys::VipsCICPTransferCharacteristics,
+        matrix: vips_sys::VipsCICPMatrixCoefficients,
+    ) -> Result<VipsImage<'a>> {
+        if primaries == vips_sys::VipsCICPColourPrimaries::VIPS_CICP_COLOUR_PRIMARIES_LAST
+            || transfer == vips_sys::VipsCICPTransferCharacteristics::VIPS_CICP_TRANSFER_LAST
+            || matrix != vips_sys::VipsCICPMatrixCoefficients::VIPS_CICP_MATRIX_RGB
+        {
+            return Err(Error::Other(
+                "CICP conversion requires valid encoding enums and the RGB identity matrix".into(),
+            ));
+        }
+        // A fresh lazy image header avoids mutating the input or a cached copy.
+        let tagged = Self::new()?;
+        // SAFETY: both images are live; the fresh destination receives a lazy pipeline.
+        ffi::ret_to_result(unsafe { vips_sys::vips_image_write(self.as_ptr(), tagged.as_ptr()) })?;
+        // SAFETY: this fresh header is private. Setting metadata copies scalar values.
+        // RC4 builds its LUT from metadata even when operation overrides are set.
+        unsafe {
+            vips_sys::vips_image_set_int(
+                tagged.as_ptr(),
+                c"cicp-colour-primaries".as_ptr(),
+                primaries as c_int,
+            );
+            vips_sys::vips_image_set_int(
+                tagged.as_ptr(),
+                c"cicp-transfer-characteristics".as_ptr(),
+                transfer as c_int,
+            );
+            vips_sys::vips_image_set_int(
+                tagged.as_ptr(),
+                c"cicp-matrix-coefficients".as_ptr(),
+                matrix as c_int,
+            );
+            vips_sys::vips_image_set_int(tagged.as_ptr(), c"cicp-full-range-flag".as_ptr(), 1);
+        }
+        tagged.cicp2scrgb()
+    }
+
     /// Load a Quite OK Image (QOI) file. Requires native QOI support.
     pub fn qoiload_file(path: impl AsRef<Path>) -> Result<VipsImage<'static>> {
         let path = path_to_cstring(path.as_ref())?;
@@ -57,6 +205,31 @@ impl<'a> VipsImage<'a> {
 
     /// Convert CICP-tagged pixels to linear scRGB using their colour metadata.
     pub fn cicp2scrgb(&self) -> Result<VipsImage<'a>> {
+        // RC4 uses uninitialized local values if metadata is absent or invalid.
+        let mut values = [0; 4];
+        for (name, value) in [
+            c"cicp-colour-primaries",
+            c"cicp-transfer-characteristics",
+            c"cicp-matrix-coefficients",
+            c"cicp-full-range-flag",
+        ]
+        .iter()
+        .zip(&mut values)
+        {
+            // SAFETY: live image, static field name and writable scalar output.
+            ffi::ret_to_result(unsafe {
+                vips_sys::vips_image_get_int(self.as_ptr(), name.as_ptr(), value)
+            })?;
+        }
+        if !(0..=255).contains(&values[0])
+            || !(0..=255).contains(&values[1])
+            || values[2] != 0
+            || values[3] != 1
+        {
+            return Err(Error::Other(
+                "CICP conversion requires valid full-range RGB metadata".into(),
+            ));
+        }
         let mut out = null_mut();
         // SAFETY: live input, valid output, terminated varargs.
         let rc =
@@ -94,7 +267,8 @@ impl<'a> VipsImage<'a> {
     }
 
     /// BT.709 luminance percentile for a linear RGB float image (at least 3 bands).
-    /// The histogram spans `0..=max`, in input units. scRGB uses 1.0 = 80 nits.
+    /// The histogram spans `0..=max`, in input units. For libvips 8.19 PQ/HLG
+    /// conversions, 1.0 corresponds to BT.2408 reference white (203 nits).
     pub fn percent_lum(&self, percent: f64, max: f64) -> Result<f64> {
         if !(0.0..=100.0).contains(&percent) || !(1e-9..=1e9).contains(&max) {
             return Err(Error::Other(

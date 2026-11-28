@@ -15,10 +15,10 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: libvips/libvips
-          ref: 115df84b47247fb3d644de16bbb997f9edc4b5e3
+          ref: eef6e64bb3d956be6c3757873fa3e0631b65cd3e
           path: upstream-libvips
       - uses: dtolnay/rust-toolchain@stable
-      - name: Build pinned 8.19.0-rc1
+      - name: Build pinned 8.19.0-rc4
         run: |
           sudo apt-get update
           sudo apt-get install -y meson ninja-build pkg-config libclang-dev libglib2.0-dev libexpat1-dev libjpeg-dev libpng-dev
