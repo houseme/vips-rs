@@ -62,7 +62,16 @@ jobs:
         if: runner.os == 'macOS' && matrix.link_tests
         run: |
           brew install vips pkg-config
-          echo "PKG_CONFIG_PATH=$(brew --prefix vips)/lib/pkgconfig:$(brew --prefix)/lib/pkgconfig" >> "$GITHUB_ENV"
+          vips_pc_path="$(brew --prefix)/lib/pkgconfig"
+          brew --prefix vips > "$RUNNER_TEMP/vips-prefixes"
+          brew deps --installed vips | xargs brew --prefix >> "$RUNNER_TEMP/vips-prefixes"
+          while IFS= read -r vips_dep_prefix; do
+            vips_pc_path="$vips_pc_path:$vips_dep_prefix/lib/pkgconfig:$vips_dep_prefix/share/pkgconfig"
+          done < "$RUNNER_TEMP/vips-prefixes"
+          export PKG_CONFIG_PATH="$vips_pc_path"
+          pkg-config --print-errors --modversion vips
+          pkg-config --print-errors --cflags --libs vips
+          echo "PKG_CONFIG_PATH=$PKG_CONFIG_PATH" >> "$GITHUB_ENV"
 
       - name: Cache cargo
         uses: actions/cache@v6

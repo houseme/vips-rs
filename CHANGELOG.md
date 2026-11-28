@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 Prepared in Git. Package publication is deferred.
 
+- macOS CI includes installed Homebrew dependency pkg-config directories and
+  checks complete native discovery before Cargo compilation.
+
 ### Added
 
 - `RawLoadOptions` and file/buffer constructors for half-size RAW decoding and
