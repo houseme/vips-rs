@@ -219,8 +219,9 @@ dependencies = [
 
 [[package]]
 name = "vips-sys"
-version = "0.5.1"
-source = "git+https://github.com/houseme/vips-sys?rev=e92a1f739850118d0348c5b754615cebff178d17#e92a1f739850118d0348c5b754615cebff178d17"
+version = "0.6.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bc0c2a0eac8c11d30fd159b8241fcd71faeb36dfdf3d4408999a7e41b726bce1"
 dependencies = [
  "pkg-config",
  "vcpkg",

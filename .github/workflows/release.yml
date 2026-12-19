@@ -2,10 +2,9 @@
 #
 # Triggers:
 #   - push of a version tag (vX.Y.Z or vX.Y.Z-pre)
-#   - manual `workflow_dispatch` with a `tag` input (e.g. v0.1.0)
+#   - manual `workflow_dispatch` with an existing release tag
 #
-# Required repository secret:
-#   CRATES_IO_TOKEN — crates.io API token with publish rights for crate `vips`
+# Configure this repository and release.yml as a trusted publisher on crates.io.
 #
 # Release order: publish vips-sys first, then this repo.
 
@@ -18,12 +17,12 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag (e.g. v0.1.0); must match Cargo.toml version"
+        description: "Existing release tag (e.g. v0.5.0)"
         required: true
         type: string
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   CARGO_TERM_COLOR: always
@@ -35,7 +34,7 @@ defaults:
     working-directory: vips-rs
 
 concurrency:
-  group: release-${{ inputs.tag || github.ref }}
+  group: release-${{ inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
@@ -64,6 +63,7 @@ jobs:
       - name: Checkout vips-rs
         uses: actions/checkout@v7
         with:
+          ref: refs/tags/${{ env.RELEASE_TAG }}
           path: vips-rs
 
       - name: Check tag matches Cargo.toml version
@@ -159,17 +159,25 @@ jobs:
     needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: write
+      id-token: write
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: refs/tags/${{ env.RELEASE_TAG }}
           path: vips-rs
 
       - uses: dtolnay/rust-toolchain@stable
 
+      - name: Authenticate with crates.io
+        id: crates-io
+        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+
       - name: Publish to crates.io
-        run: cargo publish --locked --token "${CRATES_IO_TOKEN}"
+        run: cargo publish --locked
         env:
-          CRATES_IO_TOKEN: ${{ secrets.CRATES_IO_TOKEN }}
+          CARGO_REGISTRY_TOKEN: ${{ steps.crates-io.outputs.token }}
 
       - name: Extract changelog for this version
         id: changelog

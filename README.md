@@ -30,7 +30,7 @@ Add to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-vips = "0.2"
+vips = "0.5"
 ```
 
 ## Quick start
@@ -51,7 +51,7 @@ fn main() -> Result<()> {
 }
 ```
 
-## 0.5.0 development version
+## 0.5.0 additions and migration
 
 Feature `v8_19` enables the APIs validated against **libvips 8.19.0**.
 It includes QOI file/buffer IO, CICP/scRGB conversion, luminance percentiles,
@@ -59,11 +59,13 @@ animation loop counts, borrowed blob metadata, and point-of-interest crops and
 thumbnails. The feature includes `v8_18` and requires native libvips 8.19+.
 Default and `v8_18` builds are also tested with native 8.18.8.
 
-This Git version pins an unpublished `vips-sys` 0.5.1 commit. Cargo fetches that
-revision automatically. Publishing later requires publishing `vips-sys` first
-and switching the dependency to the registry. The 0.2 examples below describe
-the currently published package. See the [review](docs/review-2026-12-19.md)
-for validation, RAW migration and QOI buffer thumbnail support.
+```toml
+vips = { version = "0.5", features = ["v8_19"] }
+```
+
+This version uses `vips-sys` 0.6.0 from crates.io. See the
+[review](docs/review-2026-12-19.md) for validation, RAW migration and QOI
+buffer thumbnail support.
 
 RAW decoding defaults to 16-bit output on libvips 8.19.0. Use
 `dcrawload_file_with_bit_depth` or `dcrawload_buffer_with_bit_depth` with
@@ -166,11 +168,10 @@ thumb.write_to_file("black_ref_200x200.png")?;
 
 ## Local development
 
-This development version resolves the pinned `vips-sys` Git revision. To develop
-both crates together, add this override at the workspace or consumer root.
+To develop both crates together, add this override at the workspace or consumer root.
 
 ```toml
-[patch."https://github.com/houseme/vips-sys"]
+[patch.crates-io]
 vips-sys = { path = "../vips-sys" }
 ```
 

@@ -30,7 +30,7 @@
 
 ```toml
 [dependencies]
-vips = "0.2"
+vips = "0.5"
 ```
 
 ## 快速开始
@@ -51,15 +51,18 @@ fn main() -> Result<()> {
 }
 ```
 
-## 0.5.0 开发版本
+## 0.5.0 新增能力与迁移
 
 `v8_19` feature 开放基于 **libvips 8.19.0** 验证的 API，包括 QOI 文件与
 缓冲区读写、CICP/scRGB 转换、亮度百分位、动画循环次数、借用 blob 元数据，
 以及指定关注点的裁剪和缩略图。该 feature 包含 `v8_18`，要求原生 libvips 8.19+。
 默认功能和 `v8_18` 同时在原生 8.18.8 上验证。
 
-本次 Git 版本锁定尚未发包的 `vips-sys` 0.5.1 commit，Cargo 自动拉取该修订。
-后续发包需先发布 `vips-sys`，再切回 registry 依赖。下方 0.2 示例对应已发布版本。
+```toml
+vips = { version = "0.5", features = ["v8_19"] }
+```
+
+0.5.0 通过 crates.io 获取 `vips-sys` 0.6.0。
 验证记录、RAW 迁移及 QOI 缩略图处理方式见 [review](docs/review-2026-12-19.md)。
 
 libvips 8.19.0 的 RAW 解码默认输出 16 位。需要 8 位像素时，可调用
@@ -152,10 +155,10 @@ thumb.write_to_file("black_ref_200x200.png")?;
 
 ## 本地开发
 
-当前开发版本解析已固定的 `vips-sys` Git 修订。如需同时开发两个 crate，可在工作区或消费方根目录添加以下覆盖。
+如需同时开发两个 crate，可在工作区或消费方根目录添加以下覆盖。
 
 ```toml
-[patch."https://github.com/houseme/vips-sys"]
+[patch.crates-io]
 vips-sys = { path = "../vips-sys" }
 ```
 

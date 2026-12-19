@@ -11,9 +11,8 @@ repository = "https://github.com/houseme/vips-rs"
 categories = ["multimedia::images"]
 license = "MIT"
 
-# Pin the coordinated sys update until its crates.io release is available.
 [dependencies]
-vips-sys = { version = "0.5.1", git = "https://github.com/houseme/vips-sys", rev = "e92a1f739850118d0348c5b754615cebff178d17", features = ["helpers"] }
+vips-sys = { version = "0.6.0", features = ["helpers"] }
 
 [features]
 default = []

@@ -14,7 +14,7 @@ defaults:
     working-directory: vips-rs
 
 jobs:
-  # Cross-platform checks use the vips-sys Git revision pinned in Cargo.lock.
+  # Cross-platform checks use the vips-sys registry version pinned in Cargo.lock.
   test:
     name: ${{ matrix.os }}
     runs-on: ${{ matrix.os }}

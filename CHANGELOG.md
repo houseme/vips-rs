@@ -9,25 +9,39 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
-## [0.5.0] - 2026-12-19
+## [0.5.0] - 2026-12-20
+
+This crates.io release includes the changes recorded in the 0.3.0 and 0.4.0
+development entries below.
 
 ### Added
 
-- `RawBitDepth` and file/buffer loaders with explicit 8- or 16-bit RAW output.
-  Existing loaders use the native default, which is 16-bit on libvips 8.19.0.
-- A synthetic Bayer DNG regression verifies the native default, explicit 8-bit
-  output, half-size decoding, and file/buffer parity with libraw enabled.
+- Opt-in `v8_19` support for stable libvips 8.19.0, including QOI IO, CICP/scRGB
+  conversion, luminance percentiles, animation loop counts, borrowed blob
+  metadata, and point-of-interest crops and thumbnails.
+- Camera RAW decoding controls for half-size, automatic brightness and explicit
+  8- or 16-bit output. Existing loaders follow the native default, which is
+  16-bit on libvips 8.19.0.
+- Native 8-bit alpha premultiplication and unpremultiplication, a sample format
+  accessor, and a materialized alpha benchmark.
+- Native tests for QOI and UltraHDR IO, CICP, alpha, and the default and explicit
+  RAW output modes using a synthetic Bayer DNG fixture.
 
 ### Fixed
 
-- With `v8_19`, regular and point-of-interest QOI buffer thumbnails decode
-  through `qoiload_buffer` before scaling. This avoids a source reopen failure
-  in the native 8.19.0 thumbnail loader.
+- Validate CICP metadata before conversion. Apply explicit encoding through a
+  separate lazy image header so libvips builds its lookup tables from the
+  requested metadata.
+- Resolve the source reopen failure for regular and point-of-interest QOI buffer
+  thumbnails. Decode QOI directly before resizing.
+- Include Homebrew dependency metadata directories in macOS CI discovery.
 
 ### Changed
 
-- Pin the coordinated `vips-sys` 0.5.1 Git revision and native CI to stable
-  libvips 8.19.0.
+- Resolve `vips-sys` 0.6.0 from crates.io. Use its canonical `vips_UHDR2scRGB`
+  entry point under `v8_19` and retain the older native call for `v8_18`.
+- Pin native 8.19 CI to libvips 8.19.0. The default and `v8_18` paths continue
+  to support earlier installed libraries with the corresponding symbols.
 
 ## [0.4.0] - 2026-11-29
 
