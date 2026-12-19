@@ -1,6 +1,6 @@
 [package]
 name = "vips"
-version = "0.4.0"
+version = "0.5.0"
 authors = ["elbaro <elbaro@github>", "houseme <housemecn@gmail.com>"]
 edition = "2024"
 resolver = "3"
@@ -13,7 +13,7 @@ license = "MIT"
 
 # Pin the coordinated sys update until its crates.io release is available.
 [dependencies]
-vips-sys = { version = "0.5.0", git = "https://github.com/houseme/vips-sys", rev = "8e8238df2f2221bf7b6b386f70b1d1f5989bef80", features = ["helpers"] }
+vips-sys = { version = "0.5.1", git = "https://github.com/houseme/vips-sys", rev = "e92a1f739850118d0348c5b754615cebff178d17", features = ["helpers"] }
 
 [features]
 default = []

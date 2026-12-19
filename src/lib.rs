@@ -36,10 +36,10 @@ mod instance;
 pub use instance::VipsInstance;
 
 mod image;
-#[cfg(feature = "v8_19")]
-pub use image::RawLoadOptions;
 #[cfg(feature = "v8_18")]
 pub use image::interpretation_bands;
+#[cfg(feature = "v8_19")]
+pub use image::{RawBitDepth, RawLoadOptions};
 pub use image::{
     VipsImage, black, find_load, find_save, gaussnoise, grey, perlin, sines, xyz, zone,
 };

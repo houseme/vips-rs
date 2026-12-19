@@ -9,6 +9,26 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-19
+
+### Added
+
+- `RawBitDepth` and file/buffer loaders with explicit 8- or 16-bit RAW output.
+  Existing loaders use the native default, which is 16-bit on libvips 8.19.0.
+- A synthetic Bayer DNG regression verifies the native default, explicit 8-bit
+  output, half-size decoding, and file/buffer parity with libraw enabled.
+
+### Fixed
+
+- With `v8_19`, regular and point-of-interest QOI buffer thumbnails decode
+  through `qoiload_buffer` before scaling. This avoids a source reopen failure
+  in the native 8.19.0 thumbnail loader.
+
+### Changed
+
+- Pin the coordinated `vips-sys` 0.5.1 Git revision and native CI to stable
+  libvips 8.19.0.
+
 ## [0.4.0] - 2026-11-29
 
 Prepared in Git. Package publication is deferred.

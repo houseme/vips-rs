@@ -51,20 +51,20 @@ fn main() -> Result<()> {
 }
 ```
 
-## 0.4.0 开发版本
+## 0.5.0 开发版本
 
-`v8_19` feature 开放基于 **libvips 8.19.0-rc4** 验证的 API，包括 QOI 文件与
+`v8_19` feature 开放基于 **libvips 8.19.0** 验证的 API，包括 QOI 文件与
 缓冲区读写、CICP/scRGB 转换、亮度百分位、动画循环次数、借用 blob 元数据，
 以及指定关注点的裁剪和缩略图。该 feature 包含 `v8_18`，要求原生 libvips 8.19+。
 默认功能和 `v8_18` 同时在原生 8.18.8 上验证。
 
-本次 Git 版本锁定尚未发包的 `vips-sys` 0.5.0 commit，Cargo 自动拉取该修订。
+本次 Git 版本锁定尚未发包的 `vips-sys` 0.5.1 commit，Cargo 自动拉取该修订。
 后续发包需先发布 `vips-sys`，再切回 registry 依赖。下方 0.2 示例对应已发布版本。
-验证记录、性能测量及 RC 的 QOI 缩略图限制见 [review](docs/review-2026-11-29.md)。
+验证记录、RAW 迁移及 QOI 缩略图处理方式见 [review](docs/review-2026-12-19.md)。
 
-本轮新增 `RawLoadOptions`、`cicp2scrgb_with_encoding`、`format`、
-`premultiply_uchar` 和 `unpremultiply_uchar`。CICP 入口校验元数据，
-覆盖参数通过独立惰性图像头应用，处理 RC4 查找表仍读取原元数据的问题。
+libvips 8.19.0 的 RAW 解码默认输出 16 位。需要 8 位像素时，可调用
+`dcrawload_file_with_bit_depth` 或 `dcrawload_buffer_with_bit_depth`，传入
+`RawBitDepth::Eight`。启用 `v8_19` 后，QOI 缓冲区缩略图一次解码后直接缩放。
 运行 `cargo run --release --features v8_19 --example alpha_bench` 可对比
 8 位 alpha 路径与浮点处理后转换的耗时；整数舍入可能存在差异。
 

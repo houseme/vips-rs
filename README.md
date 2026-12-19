@@ -51,23 +51,24 @@ fn main() -> Result<()> {
 }
 ```
 
-## 0.4.0 development version
+## 0.5.0 development version
 
-Feature `v8_19` enables the APIs validated against **libvips 8.19.0-rc4**.
+Feature `v8_19` enables the APIs validated against **libvips 8.19.0**.
 It includes QOI file/buffer IO, CICP/scRGB conversion, luminance percentiles,
 animation loop counts, borrowed blob metadata, and point-of-interest crops and
 thumbnails. The feature includes `v8_18` and requires native libvips 8.19+.
 Default and `v8_18` builds are also tested with native 8.18.8.
 
-This Git version pins an unpublished `vips-sys` 0.5.0 commit. Cargo fetches that
+This Git version pins an unpublished `vips-sys` 0.5.1 commit. Cargo fetches that
 revision automatically. Publishing later requires publishing `vips-sys` first
 and switching the dependency to the registry. The 0.2 examples below describe
-the currently published package. See the [review](docs/review-2026-11-29.md)
-for validation, performance measurements and the RC's QOI thumbnail limitation.
+the currently published package. See the [review](docs/review-2026-12-19.md)
+for validation, RAW migration and QOI buffer thumbnail support.
 
-RC4 support adds `RawLoadOptions`, `cicp2scrgb_with_encoding`, `format`,
-`premultiply_uchar` and `unpremultiply_uchar`. CICP input is validated, and
-overrides use a fresh lazy header to work around RC4 lookup-table behavior.
+RAW decoding defaults to 16-bit output on libvips 8.19.0. Use
+`dcrawload_file_with_bit_depth` or `dcrawload_buffer_with_bit_depth` with
+`RawBitDepth::Eight` for byte-sized samples. With `v8_19`, QOI buffer thumbnails
+decode once and use the decoded-image thumbnail operation.
 Run `cargo run --release --features v8_19 --example alpha_bench` to compare
 8-bit alpha processing with float-plus-cast output. Integer rounding may differ.
 

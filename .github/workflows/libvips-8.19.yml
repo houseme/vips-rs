@@ -15,17 +15,17 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: libvips/libvips
-          ref: eef6e64bb3d956be6c3757873fa3e0631b65cd3e
+          ref: 137905684a6826c2a52430a5e513f87f52c524a6
           path: upstream-libvips
       - uses: dtolnay/rust-toolchain@stable
-      - name: Build pinned 8.19.0-rc4
+      - name: Build pinned 8.19.0
         run: |
           sudo apt-get update
-          sudo apt-get install -y meson ninja-build pkg-config libclang-dev libglib2.0-dev libexpat1-dev libjpeg-dev libpng-dev
+          sudo apt-get install -y meson ninja-build pkg-config libclang-dev libglib2.0-dev libexpat1-dev libjpeg-dev libpng-dev libraw-dev
           meson setup native-build upstream-libvips \
             --prefix="$RUNNER_TEMP/vips" --libdir=lib --buildtype=release \
             --wrap-mode=nofallback --auto-features=disabled \
-            -Dpng=enabled -Djpeg=enabled -Ddeprecated=true \
+            -Dpng=enabled -Djpeg=enabled -Draw=enabled -Ddeprecated=true \
             -Dcplusplus=false -Dexamples=false -Dtests=false -Dtools=false -Dman=false -Dpo=false
           ninja -C native-build
           meson install -C native-build --no-rebuild

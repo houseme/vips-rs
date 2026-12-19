@@ -1,7 +1,7 @@
-//! Opt-in wrappers for libvips 8.19, validated with 8.19.0-rc4.
+//! Opt-in wrappers for libvips 8.19.
 use super::*;
 
-/// Camera RAW decoder controls available in libvips 8.19.0-rc4.
+/// Camera RAW decoder controls available in libvips 8.19.
 /// Defaults match libvips, with both options disabled.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct RawLoadOptions {
@@ -11,15 +11,44 @@ pub struct RawLoadOptions {
     pub auto_brightness: bool,
 }
 
+/// Output sample depth for camera RAW decoding.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(i32)]
+pub enum RawBitDepth {
+    /// 8-bit unsigned samples for applications that need byte-sized output.
+    Eight = 8,
+    /// 16-bit unsigned samples, the default in libvips 8.19.0.
+    Sixteen = 16,
+}
+
 impl<'a> VipsImage<'a> {
-    /// Load camera RAW with explicit decoder controls. Requires native libraw.
+    /// Load camera RAW with native output depth (16-bit on libvips 8.19.0).
+    /// Requires native libraw.
     pub fn dcrawload_file_with_options(
         path: impl AsRef<Path>,
         options: RawLoadOptions,
     ) -> Result<VipsImage<'static>> {
-        let path = path_to_cstring(path.as_ref())?;
+        Self::dcrawload_file_impl(path.as_ref(), options, None)
+    }
+
+    /// Load camera RAW with a fixed output depth. Requires native libraw.
+    pub fn dcrawload_file_with_bit_depth(
+        path: impl AsRef<Path>,
+        options: RawLoadOptions,
+        depth: RawBitDepth,
+    ) -> Result<VipsImage<'static>> {
+        Self::dcrawload_file_impl(path.as_ref(), options, Some(depth))
+    }
+
+    fn dcrawload_file_impl(
+        path: &Path,
+        options: RawLoadOptions,
+        depth: Option<RawBitDepth>,
+    ) -> Result<VipsImage<'static>> {
+        let path = path_to_cstring(path)?;
         let mut out = null_mut();
-        // SAFETY: valid path/output; boolean varargs are promoted to C int.
+        // SAFETY: valid path/output and C int values. When depth is None,
+        // the null option name ends the list before the unused bitdepth value.
         let rc = unsafe {
             vips_sys::vips_dcrawload(
                 path.as_ptr(),
@@ -28,19 +57,39 @@ impl<'a> VipsImage<'a> {
                 options.half_size as c_int,
                 c"auto_brightness".as_ptr(),
                 options.auto_brightness as c_int,
+                depth.map_or(null(), |_| c"bitdepth".as_ptr()),
+                depth.unwrap_or(RawBitDepth::Sixteen) as c_int,
                 null() as *const c_char,
             )
         };
         result_with_ret(out, rc)
     }
 
-    /// Decode borrowed camera RAW bytes with explicit decoder controls.
+    /// Decode borrowed camera RAW bytes with native output depth.
     pub fn dcrawload_buffer_with_options(
         buf: &'a [u8],
         options: RawLoadOptions,
     ) -> Result<VipsImage<'a>> {
+        Self::dcrawload_buffer_impl(buf, options, None)
+    }
+
+    /// Decode borrowed camera RAW bytes with a fixed output depth.
+    pub fn dcrawload_buffer_with_bit_depth(
+        buf: &'a [u8],
+        options: RawLoadOptions,
+        depth: RawBitDepth,
+    ) -> Result<VipsImage<'a>> {
+        Self::dcrawload_buffer_impl(buf, options, Some(depth))
+    }
+
+    fn dcrawload_buffer_impl(
+        buf: &'a [u8],
+        options: RawLoadOptions,
+        depth: Option<RawBitDepth>,
+    ) -> Result<VipsImage<'a>> {
         let mut out = null_mut();
-        // SAFETY: native code reads buf and the output retains its lifetime.
+        // SAFETY: the output retains buf's lifetime. A null option name ends
+        // the list before the unused bitdepth value when depth is None.
         let rc = unsafe {
             vips_sys::vips_dcrawload_buffer(
                 buf.as_ptr().cast_mut().cast(),
@@ -50,6 +99,8 @@ impl<'a> VipsImage<'a> {
                 options.half_size as c_int,
                 c"auto_brightness".as_ptr(),
                 options.auto_brightness as c_int,
+                depth.map_or(null(), |_| c"bitdepth".as_ptr()),
+                depth.unwrap_or(RawBitDepth::Sixteen) as c_int,
                 null() as *const c_char,
             )
         };
@@ -128,7 +179,7 @@ impl<'a> VipsImage<'a> {
         // SAFETY: both images are live; the fresh destination receives a lazy pipeline.
         ffi::ret_to_result(unsafe { vips_sys::vips_image_write(self.as_ptr(), tagged.as_ptr()) })?;
         // SAFETY: this fresh header is private. Setting metadata copies scalar values.
-        // RC4 builds its LUT from metadata even when operation overrides are set.
+        // Native 8.19.0 builds its LUT from metadata even when overrides are set.
         unsafe {
             vips_sys::vips_image_set_int(
                 tagged.as_ptr(),
@@ -205,7 +256,7 @@ impl<'a> VipsImage<'a> {
 
     /// Convert CICP-tagged pixels to linear scRGB using their colour metadata.
     pub fn cicp2scrgb(&self) -> Result<VipsImage<'a>> {
-        // RC4 uses uninitialized local values if metadata is absent or invalid.
+        // Native 8.19.0 requires complete metadata to populate its conversion tables.
         let mut values = [0; 4];
         for (name, value) in [
             c"cicp-colour-primaries",
@@ -377,7 +428,8 @@ impl<'a> VipsImage<'a> {
         result_with_ret(out, rc)
     }
 
-    /// Decode and crop a thumbnail around an input-pixel point, using shrink-on-load.
+    /// Decode and crop a thumbnail around an input-pixel point.
+    /// Uses shrink-on-load when supported by the decoder. QOI decodes in full.
     pub fn thumbnail_buffer_at(
         buf: &'a [u8],
         width: i32,
@@ -386,6 +438,29 @@ impl<'a> VipsImage<'a> {
         y: i32,
     ) -> Result<VipsImage<'a>> {
         let mut out = null_mut();
+        if buf.starts_with(b"qoif") {
+            // QOI decodes the whole image. Its source loader cannot reopen the
+            // thumbnail pipeline in 8.19.0, so use the decoded-image entry point.
+            let image = Self::qoiload_buffer(buf)?;
+            // SAFETY: live image and output; varargs match the native thumbnail options.
+            let rc = unsafe {
+                vips_sys::vips_thumbnail_image(
+                    image.as_ptr(),
+                    &mut out,
+                    width,
+                    c"height".as_ptr(),
+                    height,
+                    c"crop".as_ptr(),
+                    VipsInteresting::VIPS_INTERESTING_SPECIFIC as c_int,
+                    c"interesting_x".as_ptr(),
+                    x,
+                    c"interesting_y".as_ptr(),
+                    y,
+                    null() as *const c_char,
+                )
+            };
+            return result_with_ret(out, rc);
+        }
         // SAFETY: the result retains buf's lifetime; varargs match C types.
         let rc = unsafe {
             vips_sys::vips_thumbnail_buffer(

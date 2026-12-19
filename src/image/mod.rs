@@ -16,7 +16,7 @@ mod v8_18;
 #[cfg(feature = "v8_19")]
 mod v8_19;
 #[cfg(feature = "v8_19")]
-pub use v8_19::RawLoadOptions;
+pub use v8_19::{RawBitDepth, RawLoadOptions};
 
 /// Number of colour bands used by an interpretation (libvips 8.18+).
 #[cfg(feature = "v8_18")]
@@ -1090,8 +1090,8 @@ impl<'a> VipsImage<'a> {
     /// Create a thumbnail from an encoded image buffer (`vips_thumbnail_buffer`).
     ///
     /// Preferred for in-memory file contents (JPEG/PNG/WebP/… bytes): combines
-    /// decode + resize so libvips can shrink-on-load. Prefer this over
-    /// `from_buffer` + [`Self::thumbnail`].
+    /// decode + resize so libvips can shrink-on-load. With `v8_19`, QOI input
+    /// uses its full-image decoder followed by the decoded-image resize path.
     ///
     /// The returned image may retain a lazy load pipeline that reads from
     /// `buf`; keep the buffer alive until the thumbnail is fully consumed.
@@ -1123,6 +1123,10 @@ impl<'a> VipsImage<'a> {
         height: u32,
         size: VipsSize,
     ) -> Result<VipsImage<'a>> {
+        #[cfg(feature = "v8_19")]
+        if buf.starts_with(b"qoif") {
+            return Self::qoiload_buffer(buf)?.thumbnail(width, height, size);
+        }
         let mut out_ptr: *mut vips_sys::VipsImage = null_mut();
         // SAFETY: buf comes from a valid Rust slice; out is written by libvips.
         let ret = unsafe {

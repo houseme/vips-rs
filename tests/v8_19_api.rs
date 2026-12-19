@@ -40,6 +40,61 @@ fn qoi_buffer_and_file_round_trip() -> Result<()> {
 }
 
 #[test]
+fn qoi_buffer_thumbnails_evaluate_pixels() -> Result<()> {
+    init(None)?;
+    let encoded = rgb()?.write_qoi_buffer()?;
+    let thumbnail = VipsImage::thumbnail_buffer(&encoded, 1, 1, VipsSize::VIPS_SIZE_BOTH)?;
+    assert_eq!(thumbnail.size(), (1, 1));
+    assert_eq!(thumbnail.write_to_memory()?.len(), 3);
+
+    // At full height a one-pixel-wide crop can select the right column exactly.
+    let cropped = VipsImage::thumbnail_buffer_at(&encoded, 1, 2, 1, 1)?;
+    assert_eq!(cropped.size(), (1, 2));
+    assert_eq!(cropped.write_to_memory()?, [0, 255, 0, 255, 255, 255]);
+    Ok(())
+}
+
+#[test]
+fn raw_output_depth_and_half_size_are_applied() -> Result<()> {
+    init(None)?;
+    // SAFETY: both strings are static and this only queries operation registration.
+    let available = unsafe {
+        vips_sys::vips_type_find(c"VipsOperation".as_ptr(), c"dcrawload_buffer".as_ptr()) != 0
+    };
+    if !available {
+        eprintln!("libraw unavailable: skipping positive RAW decoding");
+        return Ok(());
+    }
+    // The fixture contains a synthetic 64x64 Bayer ramp with no camera metadata.
+    let bytes = include_bytes!("fixtures/synthetic-bayer.dng");
+    let full = VipsImage::dcrawload_buffer_with_options(bytes, RawLoadOptions::default())?;
+    assert_eq!(full.format(), VipsBandFormat::VIPS_FORMAT_USHORT);
+    assert_eq!(full.size(), (64, 64));
+    assert_eq!(full.write_to_memory_owned()?.len(), 64 * 64 * 3 * 2);
+
+    let options = RawLoadOptions {
+        half_size: true,
+        auto_brightness: false,
+    };
+    let half = VipsImage::dcrawload_buffer_with_bit_depth(bytes, options, RawBitDepth::Eight)?;
+    assert_eq!(half.format(), VipsBandFormat::VIPS_FORMAT_UCHAR);
+    assert_eq!(half.size(), (32, 32));
+    let pixels = half.write_to_memory_owned()?;
+    assert_eq!(pixels.len(), 32 * 32 * 3);
+
+    let half_file = VipsImage::dcrawload_file_with_bit_depth(
+        "tests/fixtures/synthetic-bayer.dng",
+        options,
+        RawBitDepth::Eight,
+    )?;
+    assert_eq!(
+        half_file.write_to_memory_owned()?.as_slice(),
+        pixels.as_slice()
+    );
+    Ok(())
+}
+
+#[test]
 fn cicp_colour_and_luminance() -> Result<()> {
     init(None)?;
     let source = rgb()?.colourspace(VipsInterpretation::VIPS_INTERPRETATION_scRGB)?;
